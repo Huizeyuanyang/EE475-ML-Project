@@ -13,7 +13,7 @@ into a pitch contour (`audio.py`) and fed to the trained model (`demo/hum_demo.p
 | Member | Module file(s) | Course methods | Experiment script |
 |---|---|---|---|
 | **A** | `qbsh/data.py`, `qbsh/features.py` | standard normalization 9.3, missing-value imputation 9.4, nonlinear feature engineering 10.5 | `experiments/exp_key_normalization.py` |
-| **B** | `qbsh/optimizers.py`, `qbsh/linear.py`, `qbsh/audio.py`, `demo/hum_demo.py` | gradient descent 3.5, multi-class softmax / cross entropy 7.5, mini-batch 7.8; pitch extraction (pYIN) for the demo | `experiments/exp_query_length.py` |
+| **B** | `qbsh/optimizers.py`, `qbsh/linear.py`, `qbsh/audio.py`, `demo/hum_demo.py`; added: `qbsh/kernel_tree.py`, `qbsh/ensemble.py` | gradient descent 3.5, multi-class softmax / cross entropy 7.5 with L2, mini-batch 7.8; RBF kernel SVM 6.5/12, random forest 14, majority-vote ensemble 11.9; pitch extraction (pYIN) for the demo | `experiments/exp_query_length.py`; added: `exp_softmax_lambda.py`, `exp_feature_model_table.py`, `exp_model_complexity.py`, `exp_robustness.py`, `check_audio.py` |
 | **C** | `qbsh/histograms.py`, `qbsh/evaluation.py`, `qbsh/reduction.py` | histogram features 9.2, PCA 8.3, K-means 8.5, K-fold CV 11.10 | `experiments/exp_dimred.py`, `experiments/analyze_confusion.py` (confused songs) |
 | **D** | `qbsh/nonlinear.py`, `qbsh/noise.py` | neural nets Ch. 13 (batch norm 13.6, early stopping 13.7) | `experiments/exp_handcrafted_vs_learned.py`, `experiments/exp_noise.py` (noise robustness) |
 | shared | `qbsh/contracts.py`, `qbsh/config.py`, `qbsh/pipeline.py`, `qbsh/baselines.py`, `experiments/common.py`, `experiments/run_baseline.py` | | |
