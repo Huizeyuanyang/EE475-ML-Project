@@ -124,8 +124,8 @@ def plot_cost_histories(train, name: str) -> str:
         start = 1 if model.batch_size is not None else 0
         ax.plot(range(start, start + len(hist)), hist, label=label)
     ax.set_yscale("log")
-    ax.set_xlabel("passes through the training data
-(full batch: 1 step = 1 pass; mini-batch: 1 epoch = 1 pass)")
+    ax.set_xlabel("passes through the training data\n"
+                  "(full batch: 1 step = 1 pass; mini-batch: 1 epoch = 1 pass)")
     ax.set_ylabel("cost (cross entropy + L2)")
     ax.set_title("Softmax training cost, 8 s queries")
     ax.legend()
