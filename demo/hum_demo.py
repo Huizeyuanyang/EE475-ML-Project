@@ -23,12 +23,22 @@ from qbsh.data import load_queries, load_song_titles, year_split
 from qbsh.features import HandDesignedFeatures, KeyNormalizer, StandardScaler
 from qbsh.linear import SoftmaxRegression
 from qbsh.nonlinear import MLPClassifier
+from qbsh.histograms import pitch_histogram
 from qbsh.pipeline import Pipeline
+
+try:                                    # use C's histograms once they are implemented
+    pitch_histogram(np.zeros((1, 2)))
+    USE_HISTOGRAMS = True
+except NotImplementedError:
+    USE_HISTOGRAMS = False
 
 
 def build_model(linear: bool) -> Pipeline:
-    steps = [KeyNormalizer("median"), HandDesignedFeatures(), StandardScaler()]
-    return Pipeline(steps, SoftmaxRegression() if linear else MLPClassifier())
+    steps = [KeyNormalizer("median"),
+             HandDesignedFeatures(use_pitch_hist=USE_HISTOGRAMS, use_interval_hist=USE_HISTOGRAMS),
+             StandardScaler()]
+    # Softmax settings picked on the validation year (see experiments/exp_query_length.py)
+    return Pipeline(steps, SoftmaxRegression(alpha=1.0, max_its=500) if linear else MLPClassifier())
 
 
 def main():
@@ -40,14 +50,23 @@ def main():
     train, val, _ = year_split(load_queries())
     X = np.vstack([train.pitch, val.pitch])
     y = np.concatenate([train.song_id, val.song_id])
+    linear = args.linear
     try:
-        model = build_model(args.linear).fit(X, y)
+        try:
+            model = build_model(linear).fit(X, y)
+        except NotImplementedError:
+            if linear:
+                raise
+            print("D's MLP is not merged yet; using softmax regression instead.")
+            linear = True
+            model = build_model(linear).fit(X, y)
         query = wav_to_pitch(args.wav)[None, :]          # (1, 250)
         scores = model.predict_scores(query)[0]
     except NotImplementedError as e:
         raise SystemExit(f"Demo needs code that is still a stub: {e}")
 
     titles = load_song_titles()
+    print(f"Model: {'softmax regression' if linear else 'MLP'}")
     print(f"Voiced frames: {np.sum(~np.isnan(query))} / {query.shape[1]}")
     for rank, s in enumerate(np.argsort(-scores)[:10], start=1):
         print(f"{rank:2d}. {titles[s]}")

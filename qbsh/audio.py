@@ -17,16 +17,20 @@ import numpy as np
 
 from .contracts import FRAME_SIZE, N_FRAMES, SAMPLE_RATE
 
+FMIN_HZ = 65.4            # C2: lowest pitch pYIN searches
+FMAX_HZ = 1046.5          # C6: highest pitch pYIN searches
+PYIN_FRAME_LENGTH = 1024  # 128 ms analysis window at 8 kHz (>= 2 periods of C2)
+
 
 def load_audio(path) -> np.ndarray:
     """Any .wav (phone recording, 44.1 kHz, stereo, 16-bit, ...) -> mono float at 8 kHz.
 
     data.load_wav only reads the corpus's 8-bit 8 kHz files, so use this for your own
     recordings, e.g. librosa.load(path, sr=SAMPLE_RATE, mono=True)[0].
-
-    TODO(B)
     """
-    raise NotImplementedError("B: load_audio")
+    import librosa                      # optional dependency: only the demo needs it
+    y, _ = librosa.load(str(path), sr=SAMPLE_RATE, mono=True)
+    return y
 
 
 def wav_to_pitch(path, n_frames: int = N_FRAMES) -> np.ndarray:
@@ -38,9 +42,19 @@ def wav_to_pitch(path, n_frames: int = N_FRAMES) -> np.ndarray:
     (With librosa's default center=True, an 8 s clip gives 251 frames, so cropping is needed.)
     Tune fmin / fmax / frame_length by comparing against the corpus .pv labels.
 
-    TODO(B)
+    fmin / fmax = FMIN_HZ / FMAX_HZ (C2..C6) cover hummed and sung voices, male and female.
     """
-    raise NotImplementedError("B: pYIN pitch extraction")
+    import librosa
+    y = load_audio(path)
+    f0, voiced, _ = librosa.pyin(y, sr=SAMPLE_RATE, hop_length=FRAME_SIZE,
+                                 frame_length=PYIN_FRAME_LENGTH, fmin=FMIN_HZ, fmax=FMAX_HZ)
+    pitch = np.full(len(f0), np.nan)
+    ok = voiced & np.isfinite(f0)
+    pitch[ok] = librosa.hz_to_midi(f0[ok])
+    out = np.full(n_frames, np.nan)
+    m = min(n_frames, len(pitch))
+    out[:m] = pitch[:m]                 # crop the extra centre frame, or pad short clips with NaN
+    return out
 
 
 def wavs_to_pitch(paths, n_frames: int = N_FRAMES) -> np.ndarray:
@@ -55,10 +69,21 @@ def pitch_agreement(auto: np.ndarray, labelled: np.ndarray, tol: float = 0.5) ->
     pitch_accuracy:    among frames both call voiced, fraction within `tol` semitones
                        (after removing each row's median offset, since labels may be
                        an octave off).
-
-    TODO(B)
     """
-    raise NotImplementedError("B: pitch agreement")
+    auto = np.atleast_2d(np.asarray(auto, dtype=float))
+    labelled = np.atleast_2d(np.asarray(labelled, dtype=float))
+    v_auto, v_lab = ~np.isnan(auto), ~np.isnan(labelled)
+    voicing = float(np.mean(v_auto == v_lab))
+    hits, total = 0, 0
+    for a, l, both in zip(auto, labelled, v_auto & v_lab):
+        if not both.any():
+            continue
+        diff = a[both] - l[both]
+        diff = diff - np.median(diff)               # remove this row's key / octave offset
+        hits += int(np.sum(np.abs(diff) <= tol))
+        total += int(both.sum())
+    return {"voicing_agreement": voicing,
+            "pitch_accuracy": hits / total if total else float("nan")}
 
 
 __all__ = ["load_audio", "wav_to_pitch", "wavs_to_pitch", "pitch_agreement",
