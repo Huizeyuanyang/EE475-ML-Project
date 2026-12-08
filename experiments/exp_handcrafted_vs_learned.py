@@ -14,12 +14,14 @@ Design
 
 Output
     results/exp_handcrafted_vs_learned_{val,test}.csv  (features, model, top1, top10, mrr)
-    TODO(D): bar chart of top-1 per (features, model); PCA 2-D plot of embed() colored by song
-             (use C's reduction.PCA).
+    results/exp_handcrafted_vs_learned_{val,test}.png  bar chart of top-1 per (features, model)
+    The learned -> linear setting (MLP embedding + nearest query / softmax) and the PCA view of
+    the embedding are in C's exp_main_grid.py (row R6) and exp_dimred.py.
 
 Run
     python -m experiments.exp_handcrafted_vs_learned [--final]
 """
+from qbsh import config
 from qbsh.evaluation import evaluate, save_results
 from qbsh.features import HandDesignedFeatures, KeyNormalizer, StandardScaler, impute_unvoiced
 from qbsh.nonlinear import MLPClassifier
@@ -45,6 +47,26 @@ SETTINGS = [
 ]
 
 
+def plot(rows, path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    labels = [f"{r['features']}\n{r['model']}" for r in rows]
+    top1 = [r["top1"] for r in rows]
+    fig, ax = plt.subplots(figsize=(1.8 * len(rows) + 1, 4))
+    bars = ax.bar(range(len(rows)), top1, color=["tab:orange" if r["features"] == "hand" else "tab:blue" for r in rows])
+    ax.bar_label(bars, fmt="%.3f", fontsize=8)
+    ax.set_xticks(range(len(rows)), labels, fontsize=8)
+    ax.set_ylim(0, 1)
+    ax.set_ylabel("top-1 accuracy")
+    ax.set_title("Hand-designed vs learned features (MLP)")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return str(path)
+
+
 def main():
     args = parse_args(__doc__)
     train, target = load_split(args.final)
@@ -52,10 +74,10 @@ def main():
     for features, name, make_steps, make_model in SETTINGS:
         rows += run_or_skip(f"{features}/{name}", lambda: {"features": features, "model": name, **evaluate(
             Pipeline(make_steps(), make_model()), train.pitch, train.song_id, target.pitch, target.song_id)})
-    # TODO(D): learned -> linear. Fit MLPClassifier on the contour, take embed() of train/target,
-    #          then evaluate linear.SoftmaxRegression on those embeddings.
     if rows:
-        print(save_results(rows, results_name("exp_handcrafted_vs_learned", args.final)))
+        name = results_name("exp_handcrafted_vs_learned", args.final)
+        print(save_results(rows, name))
+        print(plot(rows, config.RESULTS_DIR / f"{name}.png"))
 
 
 if __name__ == "__main__":

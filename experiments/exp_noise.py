@@ -13,11 +13,12 @@ Design (proposed)
 
 Output
     results/exp_noise_{val,test}.csv  (model, kind, level, top1, top5, top10, mrr)
-    TODO: plot top-1 vs noise strength, one line per model, one panel per kind.
+    results/exp_noise_{val,test}.png  top-1 vs noise strength, one line per model, one panel per kind
 
 Run
     python -m experiments.exp_noise [--final]
 """
+from qbsh import config
 from qbsh.baselines import NearestQuery
 from qbsh.evaluation import save_results, score_report
 from qbsh.features import HandDesignedFeatures, KeyNormalizer, StandardScaler, impute_unvoiced
@@ -28,7 +29,7 @@ from qbsh.pipeline import FunctionStep, Pipeline
 
 from .common import load_split, parse_args, results_name, run_or_skip
 
-# TODO(team): the strengths below are placeholders. Decide them in the experiment plan.
+# Noise strengths (also used by B's exp_robustness.py).
 LEVELS = {
     "jitter": (0.0, 0.5, 1.0, 2.0),          # std, semitones
     "dropout": (0.0, 0.1, 0.2, 0.4),         # fraction of voiced frames removed
@@ -66,6 +67,33 @@ def run_model(train, target, name: str) -> list[dict]:
             for kind, levels in LEVELS.items() for level in levels]
 
 
+def plot(rows, path):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    xlabels = {"jitter": "pitch jitter std (semitones)", "dropout": "fraction of voiced frames dropped",
+               "tempo": "tempo rate (1.0 = unchanged)"}
+    fig, axes = plt.subplots(1, len(LEVELS), figsize=(4.6 * len(LEVELS), 4))
+    for ax, (kind, levels) in zip(axes, LEVELS.items()):
+        for m in dict.fromkeys(r["model"] for r in rows):
+            pts = [(r["level"], r["top1"]) for r in rows if r["kind"] == kind and r["model"] == m]
+            if pts:
+                ax.plot(*zip(*pts), marker="o", label=m, **(dict(lw=2.5, color="black") if m == "nearest_query" else {}))
+        ax.set_xticks(levels)
+        if kind == "tempo":
+            ax.invert_xaxis()          # left = clean, right = worse, as in the other panels
+        ax.set_ylim(0, 1)
+        ax.set_xlabel(xlabels[kind])
+        ax.set_ylabel("top-1 accuracy")
+        ax.set_title(kind)
+        ax.legend(fontsize=7, loc="lower left")
+    fig.tight_layout()
+    fig.savefig(path, dpi=150)
+    plt.close(fig)
+    return str(path)
+
+
 def main():
     args = parse_args(__doc__)
     train, target = load_split(args.final)
@@ -73,7 +101,9 @@ def main():
     for name in MODELS:
         rows += run_or_skip(name, lambda: run_model(train, target, name))
     if rows:
-        print(save_results(rows, results_name("exp_noise", args.final)))
+        name = results_name("exp_noise", args.final)
+        print(save_results(rows, name))
+        print(plot(rows, config.RESULTS_DIR / f"{name}.png"))
 
 
 if __name__ == "__main__":
