@@ -36,7 +36,7 @@ from .exp_noise import LEVELS as NOISE_LEVELS
 from .exp_noise import corrupt
 
 SHIFTS = (0, 1, 2, 3, 4, 5, 6)                 # semitones added to the scored queries
-USE_HISTOGRAMS = False                         # C's histograms are still stubs
+USE_HISTOGRAMS = True                          # include C's pitch/interval histograms
 
 BASELINE = "baseline: nearest query (no learning)"
 

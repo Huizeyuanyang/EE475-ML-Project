@@ -32,8 +32,8 @@ from qbsh.kernel_tree import KernelSVM, RandomForest
 
 from .common import parse_args
 
-# Histograms off until C's histograms.py is implemented (as in the other B experiments).
-USE_HISTOGRAMS = False
+# Include C's pitch/interval histograms (as in the other B experiments).
+USE_HISTOGRAMS = True
 
 SWEEPS = {
     # model label: (knob name, values, model factory)

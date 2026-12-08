@@ -38,7 +38,7 @@ LAMBDAS = (0.0, 1e-4, 1e-3, 1e-2, 1e-1, 1.0)
 REPRESENTATIONS = {
     "raw contour": (lambda: [KeyNormalizer("median"), FunctionStep(impute_unvoiced), StandardScaler()], 0.1),
     "hand-designed": (lambda: [KeyNormalizer("median"),
-                               HandDesignedFeatures(use_pitch_hist=False, use_interval_hist=False),
+                               HandDesignedFeatures(use_pitch_hist=True, use_interval_hist=True),
                                StandardScaler()], 1.0),
 }
 

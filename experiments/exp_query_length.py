@@ -24,8 +24,7 @@ Output
 
 Settings
     Features: KeyNormalizer("median") -> HandDesignedFeatures -> StandardScaler (A).
-    C's histograms are still stubs, so HandDesignedFeatures runs with them switched off
-    (USE_HISTOGRAMS below; set it to True once histograms.py exists, then rerun).
+    HandDesignedFeatures includes C's pitch/interval histograms (USE_HISTOGRAMS below).
     Softmax step sizes were picked on the validation year: full-batch GD alpha=1.0, 500 steps;
     mini-batch alpha=0.1, batch 64, 100 epochs.
     D's MLP is skipped (printed as "skip") until it is merged.
@@ -46,9 +45,8 @@ from .common import load_split, parse_args, results_name, run_or_skip
 
 SECONDS = (1, 2, 3, 4, 5, 6, 7, 8)
 
-# C's pitch/interval histograms are part of HandDesignedFeatures but are still stubs.
-# TODO(B): set to True once histograms.py is implemented, then rerun.
-USE_HISTOGRAMS = False
+# C's pitch/interval histograms are part of HandDesignedFeatures.
+USE_HISTOGRAMS = True
 
 MODELS = {
     "nearest_query (baseline, no learning)": NearestQuery,
