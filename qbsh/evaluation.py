@@ -89,6 +89,37 @@ def save_results(rows: list[dict], name: str) -> str:
 
 # ---------------------------------------------------------------- K-fold CV (C: TODO)
 
+def fold_assignment(n: int, k: int = 5, groups: np.ndarray | None = None,
+                    seed: int = config.SEED) -> np.ndarray:
+    """(n,) fold number 0..k-1 of every row; the assignment k_fold_indices uses.
+
+    Without groups: a random permutation cut into k nearly equal parts.
+    With groups: whole groups are dealt to folds, largest group first, each to the fold
+    with the fewest rows so far (ties broken at random), so folds end up about the same size.
+    """
+    rng = np.random.default_rng(seed)
+    if groups is None:
+        fold = np.empty(n, dtype=int)
+        fold[rng.permutation(n)] = np.arange(n) % k
+        return fold
+    groups = np.asarray(groups)
+    if len(groups) != n:
+        raise ValueError(f"groups has {len(groups)} entries, expected {n}")
+    names, inverse, sizes = np.unique(groups, return_inverse=True, return_counts=True)
+    if len(names) < k:
+        raise ValueError(f"only {len(names)} groups, cannot make {k} folds")
+    order = rng.permutation(len(names))                  # random tie-break between equal sizes
+    order = order[np.argsort(-sizes[order], kind="stable")]
+    fold_of_group = np.empty(len(names), dtype=int)
+    fold_size = np.zeros(k, dtype=int)
+    for g in order:
+        smallest = np.flatnonzero(fold_size == fold_size.min())
+        f = int(rng.choice(smallest))
+        fold_of_group[g] = f
+        fold_size[f] += sizes[g]
+    return fold_of_group[inverse]
+
+
 def k_fold_indices(n: int, k: int = 5, groups: np.ndarray | None = None,
                    seed: int = config.SEED) -> Iterator[tuple[np.ndarray, np.ndarray]]:
     """11.10 K-fold cross-validation splits -> yields (train_idx, val_idx) k times.
@@ -96,10 +127,12 @@ def k_fold_indices(n: int, k: int = 5, groups: np.ndarray | None = None,
     If `groups` is given (e.g. data.singer_id or data.year), all rows of one group
     must land in the same fold, so no singer is in both train and val.
     Every row is in exactly one val fold.
-
-    TODO(C)
     """
-    raise NotImplementedError("C: 11.10 K-fold cross-validation")
+    if k < 2:
+        raise ValueError("k must be at least 2")
+    fold = fold_assignment(n, k, groups, seed)
+    for f in range(k):
+        yield np.flatnonzero(fold != f), np.flatnonzero(fold == f)
 
 
 def cross_validate(make_model: Callable[[], Classifier], X: np.ndarray, y: np.ndarray,
@@ -110,6 +143,44 @@ def cross_validate(make_model: Callable[[], Classifier], X: np.ndarray, y: np.nd
     Use it to pick hyperparameters (number of PCA components, lambda, tree depth, ...)
     using the training years only.
 
-    TODO(C)
+    Also returns "<metric>_std" for every metric (standard deviation over the folds),
+    so the report can give mean +- std as the experiment plan promises.
     """
-    raise NotImplementedError("C: 11.10 K-fold cross-validation")
+    X, y = np.asarray(X), np.asarray(y)
+    reports = [evaluate(make_model(), X[tr], y[tr], X[va], y[va])
+               for tr, va in k_fold_indices(len(y), k, groups)]
+    out = {}
+    for key in reports[0]:
+        vals = np.array([r[key] for r in reports])
+        out[key] = float(vals.mean())
+        out[f"{key}_std"] = float(vals.std(ddof=1)) if len(vals) > 1 else 0.0
+    return out
+
+
+# ---------------------------------------------------------------- uncertainty and per-song results
+
+def bootstrap_ci(scores: np.ndarray, y: np.ndarray, n_boot: int = 1000, alpha: float = 0.05,
+                 seed: int = config.SEED) -> dict[str, float]:
+    """95% (by default) bootstrap confidence interval of every metric in score_report.
+
+    Resamples the scored queries with replacement n_boot times. Use it on the final
+    test-year scores: -> {"top1_lo", "top1_hi", "top5_lo", ..., "mrr_hi"}.
+    """
+    ranks = rank_of_true(np.asarray(scores), np.asarray(y))
+    rng = np.random.default_rng(seed)
+    idx = rng.integers(0, len(ranks), size=(n_boot, len(ranks)))
+    r = ranks[idx]                                      # (n_boot, n)
+    stats = {"top1": (r <= 1).mean(1), "top5": (r <= 5).mean(1),
+             "top10": (r <= 10).mean(1), "mrr": (1.0 / r).mean(1)}
+    out = {}
+    for key, v in stats.items():
+        out[f"{key}_lo"] = float(np.quantile(v, alpha / 2))
+        out[f"{key}_hi"] = float(np.quantile(v, 1 - alpha / 2))
+    return out
+
+
+def per_song_accuracy(cm: np.ndarray) -> np.ndarray:
+    """(n_classes,) top-1 accuracy of each true song from a confusion matrix; NaN if never scored."""
+    support = cm.sum(axis=1)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        return np.where(support > 0, np.diag(cm) / np.maximum(support, 1), np.nan)

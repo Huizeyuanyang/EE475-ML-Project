@@ -14,7 +14,7 @@ into a pitch contour (`audio.py`) and fed to the trained model (`demo/hum_demo.p
 |---|---|---|---|
 | **A** | `qbsh/data.py`, `qbsh/features.py` | standard normalization 9.3, missing-value imputation 9.4, nonlinear feature engineering 10.5 | `experiments/exp_key_normalization.py` |
 | **B** | `qbsh/optimizers.py`, `qbsh/linear.py`, `qbsh/audio.py`, `demo/hum_demo.py` | gradient descent 3.5, multi-class softmax / cross entropy 7.5, mini-batch 7.8; pitch extraction (pYIN) for the demo | `experiments/exp_query_length.py` |
-| **C** | `qbsh/histograms.py`, `qbsh/evaluation.py`, `qbsh/reduction.py` | histogram features 9.2, PCA 8.3, K-means 8.5, K-fold CV 11.10 | `experiments/exp_dimred.py`, `experiments/analyze_confusion.py` (confused songs) |
+| **C** | `qbsh/histograms.py`, `qbsh/evaluation.py`, `qbsh/reduction.py` | histogram features 9.2, PCA 8.3, K-means 8.5, K-fold CV 11.10 | `experiments/exp_dimred.py`, `experiments/analyze_confusion.py` (confused songs), `experiments/exp_main_grid.py` (features × models) |
 | **D** | `qbsh/nonlinear.py`, `qbsh/noise.py` | neural nets Ch. 13 (batch norm 13.6, early stopping 13.7) | `experiments/exp_handcrafted_vs_learned.py`, `experiments/exp_noise.py` (noise robustness) |
 | shared | `qbsh/contracts.py`, `qbsh/config.py`, `qbsh/pipeline.py`, `qbsh/baselines.py`, `experiments/common.py`, `experiments/run_baseline.py` | | |
 
@@ -27,14 +27,14 @@ qbsh-project/
 │   ├── config.py       shared: data path, train/val/test years, seed
 │   ├── data.py         A: load corpus, year split, crop, load_wav            [implemented]
 │   ├── features.py     A: imputation, key normalization, contour stats,
-│   │                      polynomial features, HandDesignedFeatures, scaler  [stubs]
-│   ├── histograms.py   C: pitch histogram, interval histogram                [stubs]
+│   │                      polynomial features, HandDesignedFeatures, scaler  [implemented]
+│   ├── histograms.py   C: pitch histogram, interval histogram                [implemented]
 │   ├── audio.py        B: wav -> pitch (pYIN), same format as .pv            [stubs]
 │   ├── optimizers.py   B: gradient descent, mini-batch                       [stubs]
 │   ├── linear.py       B: categorical cross entropy, SoftmaxRegression       [stubs]
-│   ├── evaluation.py   C: metrics + save_results [implemented], K-fold CV     [stubs]
+│   ├── evaluation.py   C: metrics, save_results, grouped K-fold CV, bootstrap CI [implemented]
 │   ├── noise.py        D: jitter, dropped frames, tempo distortion           [stubs]
-│   ├── reduction.py    C: PCA, K-means                                        [stubs]
+│   ├── reduction.py    C: PCA, K-means, cluster purity                        [implemented]
 │   ├── nonlinear.py    D: MLP (batch norm, early stopping, embed)             [stubs]
 │   ├── pipeline.py     shared: Pipeline(steps, model), FunctionStep           [implemented]
 │   └── baselines.py    shared: RawPitch, NearestCentroid, NearestQuery        [implemented]
@@ -45,7 +45,9 @@ qbsh-project/
 │   ├── exp_dimred.py                 C: PCA components, K-means purity
 │   ├── exp_handcrafted_vs_learned.py D: MLP on hand features vs raw contour, embed -> softmax
 │   ├── exp_noise.py                  D: accuracy vs jitter / dropped frames / tempo
-│   └── analyze_confusion.py          C: most confused song pairs per model
+│   ├── analyze_confusion.py          C: most confused song pairs + per-song accuracy per model
+│   ├── exp_main_grid.py              C: 6 representations × 4 models, top-1 with 95% CI (plan v2, 5.1)
+│   └── part_c_utils.py               C: shared steps, softmax-or-fallback classifier, plot helpers
 ├── docs/
 │   └── experiment_plan.md            algorithms, experiments, metrics, analysis
 ├── demo/
@@ -53,7 +55,8 @@ qbsh-project/
 ├── tests/
 │   ├── test_data.py        real-corpus + plumbing checks (must pass now)
 │   ├── test_contracts.py   one block per member; skipped until your code exists
-│   └── test_extras.py      top-5, most_confused_pairs, NearestQuery (no corpus needed)
+│   ├── test_extras.py      top-5, most_confused_pairs, NearestQuery (no corpus needed)
+│   └── test_part_c.py      extra checks for histograms, CV, bootstrap CI, PCA, K-means
 └── results/                CSV output (git-ignored)
 ```
 
@@ -84,6 +87,34 @@ The similarity baseline is `NearestQuery` after `KeyNormalizer("median")` and `i
 it matches a query's key-normalized contour to the training queries by Euclidean distance.
 It is the baseline the learned models are compared against. `experiments.run_baseline` prints it
 once A's two steps are implemented.
+
+### Part C: running and current results (validation year)
+
+```bash
+python -m experiments.exp_dimred                 # PCA components (CV, one-SE rule), K-means purity, 2-D PCA plot
+python -m experiments.analyze_confusion          # most confused song pairs, per-song accuracy, confusion heatmaps
+python -m experiments.exp_main_grid --pca 10     # 6 representations x 4 models, 95% bootstrap CI
+```
+
+These scripts use `SoftmaxRegression` / `MLPClassifier` automatically once B and D merge them; until then
+the softmax/MLP cells print `skip` and `exp_dimred` falls back to nearest centroid (the `classifier`
+column in each CSV says which model was used). Rerun all three after B and D merge.
+
+Results on the real corpus, validation year, before B and D's models existed (nearest centroid / nearest query only):
+
+- **PCA (one-SE rule, grouped 5-fold CV):** contour (R2) needs **10** components, hand features (R4) **50**.
+- **K-means, k = 48:** purity 0.553 (contour) and 0.611 (hand) vs. 0.085 for random assignment.
+- **Main grid, top-1 [95% CI]:**
+
+| Representation | Nearest centroid | Nearest query |
+|---|---|---|
+| R1 raw | 0.156 [0.123, 0.189] | 0.267 [0.225, 0.306] |
+| R2 contour | 0.667 [0.621, 0.711] | **0.914** [0.890, 0.938] |
+| R3 stats | 0.672 [0.630, 0.716] | 0.848 [0.817, 0.883] |
+| R4 hand | 0.694 [0.652, 0.738] | 0.837 [0.804, 0.872] |
+| R5 PCA (10) | 0.641 [0.595, 0.685] | 0.894 [0.866, 0.923] |
+
+Key-normalized nearest query (R2) is a strong baseline: softmax and the MLP need to beat 0.914 top-1.
 
 ## Rules
 
@@ -133,6 +164,11 @@ Each place to swap in the real piece is marked with a `TODO` in the script.
 Splitting by year means no singer is in two splits. Person numbers restart every year,
 so `singer_id` includes the year. For K-fold CV inside the training years, pass
 `groups=train.singer_id` so one singer's clips stay in one fold.
+
+Checked against `personDirInfo.txt` (counts only, no names): no person appears in more than one split.
+Inside the training years, about 10 people recorded in two years (2003/2004a, 2004a/2005, 2006a/2006b).
+Because `singer_id` includes the year, they get two ids, so the CV folds are grouped by singer only
+approximately and CV scores may be slightly optimistic. Validation and test scores are unaffected.
 
 ## Things about the data that matter
 
