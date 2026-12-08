@@ -98,25 +98,28 @@ python -m experiments.analyze_confusion          # most confused song pairs, per
 python -m experiments.exp_main_grid --pca 10     # 6 representations x 4 models, 95% bootstrap CI
 ```
 
-These scripts use `SoftmaxRegression` / `MLPClassifier` automatically once B and D merge them; until then
-the softmax/MLP cells print `skip` and `exp_dimred` falls back to nearest centroid (the `classifier`
-column in each CSV says which model was used). Rerun all three after B and D merge.
+The scripts use B's `SoftmaxRegression` and D's `MLPClassifier`; the `classifier` column in each CSV
+says which model was used.
 
-Results on the real corpus, validation year, before B and D's models existed (nearest centroid / nearest query only):
+Results on the real corpus, validation year (2007), with A–D merged:
 
-- **PCA (one-SE rule, grouped 5-fold CV):** contour (R2) needs **10** components, hand features (R4) **50**.
+- **PCA (one-SE rule, grouped 5-fold CV, softmax):** contour (R2) needs **10** components, hand features (R4) **50**.
 - **K-means, k = 48:** purity 0.553 (contour) and 0.611 (hand) vs. 0.085 for random assignment.
-- **Main grid, top-1 [95% CI]:**
+- **Main grid, top-1 [95% bootstrap CI]:**
 
-| Representation | Nearest centroid | Nearest query |
-|---|---|---|
-| R1 raw | 0.156 [0.123, 0.189] | 0.267 [0.225, 0.306] |
-| R2 contour | 0.667 [0.621, 0.711] | **0.914** [0.890, 0.938] |
-| R3 stats | 0.672 [0.630, 0.716] | 0.848 [0.817, 0.883] |
-| R4 hand | 0.694 [0.652, 0.738] | 0.837 [0.804, 0.872] |
-| R5 PCA (10) | 0.641 [0.595, 0.685] | 0.894 [0.866, 0.923] |
+| Representation | Nearest centroid | Nearest query (baseline) | Softmax | MLP |
+|---|---|---|---|---|
+| R1 raw | 0.156 [0.123, 0.189] | 0.267 [0.225, 0.306] | 0.141 [0.110, 0.174] | 0.233 [0.194, 0.275] |
+| R2 contour | 0.667 [0.621, 0.711] | **0.914** [0.890, 0.938] | 0.709 [0.665, 0.751] | 0.846 [0.813, 0.877] |
+| R3 stats | 0.672 [0.630, 0.716] | 0.848 [0.817, 0.883] | 0.857 [0.824, 0.890] | 0.874 [0.844, 0.903] |
+| R4 hand | 0.694 [0.652, 0.738] | 0.837 [0.804, 0.872] | 0.870 [0.841, 0.901] | 0.872 [0.844, 0.903] |
+| R5 PCA (10) | 0.641 [0.595, 0.685] | 0.894 [0.866, 0.923] | 0.678 [0.634, 0.720] | 0.844 [0.808, 0.877] |
+| R6 MLP embedding | 0.822 [0.784, 0.859] | 0.903 [0.877, 0.930] | 0.870 [0.839, 0.903] | (= R2 + MLP) |
 
-Key-normalized nearest query (R2) is a strong baseline: softmax and the MLP need to beat 0.914 top-1.
+Key normalization is the biggest single factor (R1 → R2). The learned models beat nearest query on the
+hand-designed features (R3, R4), but key-normalized nearest query on R2 (0.914) is still the best cell;
+its CI overlaps R6 + nearest query and is about 4 points above the best learned model, so the gap is not
+conclusive on the validation year alone. Test years are scored once at the end (`--final`).
 
 ## Rules
 
