@@ -21,7 +21,7 @@ Run
     python -m experiments.exp_key_normalization [--final]
 """
 from qbsh import config
-from qbsh.baselines import NearestCentroid
+from qbsh.linear import SoftmaxRegression
 from qbsh.evaluation import save_results, score_report
 from qbsh.features import HandDesignedFeatures, KeyNormalizer, StandardScaler, impute_unvoiced
 from qbsh.pipeline import FunctionStep, Pipeline
@@ -31,14 +31,13 @@ from .common import load_split, parse_args, results_name, run_or_skip
 SHIFTS = (0, 2, 4, 6)   # semitones added to the scored queries
 REPRESENTATIONS = ("contour", "hand")
 
-# C's pitch/interval histograms are part of HandDesignedFeatures but are still stubs.
-# TODO(A): set to True once histograms.py is implemented, then rerun.
-USE_HISTOGRAMS = False
+# C's pitch/interval histograms are part of HandDesignedFeatures.
+USE_HISTOGRAMS = True
 
 
 def make_classifier():
-    # Same classifier for every row. TODO(A): switch to linear.SoftmaxRegression() once B's is ready.
-    return NearestCentroid()
+    # Same classifier for every row (B's softmax, default settings as in C's experiments).
+    return SoftmaxRegression()
 
 
 def make_pipeline(representation: str, method: str) -> Pipeline:
